@@ -7,10 +7,14 @@ actually *do* for the end customer across web, app, and email.
 
 Start by describing the business problem, choosing an industry, and optionally
 prioritizing quick wins. The intake narrows the library, then the familiar
-search and filters remain available for refining the results. Answers are
-handled in the browser and are not saved.
+search and filters remain available for refining the results. Intake choices
+are handled in the browser and are not saved.
 
 Several ways to find something relevant:
+- **Start from a webpage** — scan a public HTTPS page and immediately see
+  AI-matched library ideas with a short rationale, plus a few actionable
+  personalization changes suggested for the page. The extracted page content
+  is sent to the configured AI provider; avoid scanning confidential pages.
 - **Start with a mission or short brief** — choose a common goal or set a
   business problem and industry before opening results.
 - **Find journey coverage gaps** — choose a funnel stage alongside the
@@ -35,10 +39,11 @@ Several ways to find something relevant:
   **[SETUP.md](SETUP.md)** to configure and run the crawler.
 
 **Mostly backend-free.** It's a static site: HTML, CSS, and vanilla
-JavaScript, with all content in editable JSON files. The one exception is
-the optional AI matching action, which needs a small serverless function — see
-**[SETUP.md](SETUP.md)** for both the free-only path (GitHub Pages) and
-the path with AI matching enabled (Netlify).
+JavaScript, with all content in editable JSON files. The URL page scan and
+AI matching use Netlify serverless functions. Both AI matching features
+use Capgemini Generative Engine credentials and are subject to your account's
+usage limits and pricing. See
+**[SETUP.md](SETUP.md)** for hosting and setup details.
 
 ## What's in here
 
@@ -52,6 +57,7 @@ data/industries.json             the six industries used for the industry filter
 data/data-categories.json      the CDP data categories behind the data-readiness filter
 data/schema.json                 the validation schema for every use case entry
 netlify/functions/diagnose.js    the AI problem-search function (optional — see SETUP.md)
+netlify/functions/scan-page.js  safely fetches public page HTML for the URL opportunity scan
 netlify.toml                     Netlify config (static site + function)
 scripts/validate.py              checks data/use-cases.json against the schema
 scripts/import_csv.py            bulk-import new use cases from a CSV/spreadsheet
@@ -74,9 +80,24 @@ python3 -m http.server 8000
 ```
 
 This runs the site with keyword search, filters, and business-problem
-browsing fully working. "Match my situation" will explain that AI matching
-isn't configured and keep the text available for ordinary search until the
-site is deployed per SETUP.md.
+browsing fully working. The URL page scan and AI matching need serverless
+functions, so they won’t work through Python’s static server (the scan’s
+POST request will get HTTP 501). To run the scan locally, install the
+Netlify CLI and use `netlify dev` from the repository root:
+
+```bash
+npx --yes netlify-cli dev
+# then open http://localhost:8888
+```
+
+This downloads the CLI into npm’s user cache instead of installing it
+system-wide, so it avoids needing `sudo` for `/usr/local`. The URL scan and
+AI matching require the Generative Engine environment variables described in
+**[SETUP.md](SETUP.md)**.
+If the scan reports an untrusted/self-signed certificate and you’re on a
+network that inspects HTTPS traffic, see **[SETUP.md](SETUP.md)** for how to
+configure Node with your organization’s CA certificate. Don’t turn off TLS
+certificate verification.
 
 ## Adding a use case
 
@@ -95,7 +116,7 @@ Two ways, both validated automatically:
 
 3. **Crawling:** To discover source material and generate draft ideas, you can also use the
 optional research crawler in `scripts/crawl_use_cases.py`. It requires
-Brave Search and Anthropic API credentials; review and selectively import
+Brave Search and credentials for a supported generation provider; review and selectively import
 its output with `scripts/import_crawl_drafts.py`. See **[SETUP.md](SETUP.md)**
 for configuration, commands, and the review workflow.
 

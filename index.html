@@ -29,7 +29,7 @@
       <div class="intro-copy">
         <p class="intro-kicker">PERSONALIZATION USE CASE LIBRARY</p>
         <h1>Make customer experiences more relevant.</h1>
-        <p>Explore practical ways organizations use customer data to create better experiences. Start with your industry or a challenge, then see the ideas, data, and outcomes behind each use case.</p>
+        <p>Explore practical ways to create better customer experiences. Start with a webpage, a business challenge, or an industry to find relevant ideas.</p>
       </div>
       <div class="intro-visual" aria-hidden="true">
         <div class="personalization-visual-heading">
@@ -71,11 +71,97 @@
       </div>
     </section>
 
-    <section class="industry-discovery" aria-labelledby="industryTitle">
+    <section class="starting-points" id="startingPoints" aria-labelledby="startingPointsTitle">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">CHOOSE HOW TO EXPLORE</p>
+          <h2 id="startingPointsTitle">Where would you like to start?</h2>
+        </div>
+        <p>Choose one path. We’ll show only the options for that starting point.</p>
+      </div>
+      <div class="entry-method-grid" role="group" aria-label="Choose a starting point">
+        <button type="button" class="entry-method-card" data-entry-method="webpage" aria-pressed="true" aria-controls="urlScanPanel">
+          <span class="entry-method-number">01</span>
+          <span class="entry-method-copy">
+            <strong>Analyze a webpage</strong>
+            <span>Get page-specific personalization ideas and matched use cases.</span>
+          </span>
+          <span class="entry-method-arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" class="entry-method-card" data-entry-method="challenge" aria-pressed="false" aria-controls="intakePanel">
+          <span class="entry-method-number">02</span>
+          <span class="entry-method-copy">
+            <strong>Start with a challenge</strong>
+            <span>Build a shortlist around a business problem or customer journey.</span>
+          </span>
+          <span class="entry-method-arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" class="entry-method-card" data-entry-method="industry" aria-pressed="false" aria-controls="industryDiscovery">
+          <span class="entry-method-number">03</span>
+          <span class="entry-method-copy">
+            <strong>Browse by industry</strong>
+            <span>Explore relevant ideas for your sector.</span>
+          </span>
+          <span class="entry-method-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="url-scan-panel" id="urlScanPanel" aria-labelledby="urlScanTitle">
+      <div class="url-scan-heading">
+        <div>
+          <p class="section-kicker">START WITH A WEBPAGE</p>
+          <h2 id="urlScanTitle">What could this page personalize?</h2>
+        </div>
+        <p>Enter a public page URL to get relevant personalization ideas, each with a short reason it fits.</p>
+      </div>
+      <form id="urlScanForm" class="url-scan-form">
+        <label for="pageUrlInput">Public webpage URL</label>
+        <div class="url-scan-row">
+          <input id="pageUrlInput" name="url" type="url" maxlength="2048" placeholder="https://example.com/products/trail-shoe" required autocomplete="url" />
+          <button type="submit" id="pageScanBtn" class="intake-submit">Check this page</button>
+        </div>
+        <p class="url-scan-note">The public page’s extracted text is sent to the configured AI provider to find relevant cases and suggest changes. Avoid pages containing confidential information. The app doesn’t store the page; AI usage may incur a cost.</p>
+        <p id="pageScanStatus" class="url-scan-status" role="status" aria-live="polite" hidden></p>
+      </form>
+
+      <div id="pageScanResults" class="page-scan-results" hidden>
+        <div class="page-scan-observations">
+          <div>
+            <p class="page-scan-label">PAGE SCAN</p>
+            <h3 id="pageScanTitle"></h3>
+            <p id="pageScanDescription" class="page-scan-description"></p>
+          </div>
+          <section id="pageOpportunityPanel" class="page-opportunity-panel" aria-labelledby="pageOpportunityTitle" hidden>
+            <div class="page-opportunity-heading">
+              <div>
+                <p class="page-opportunity-eyebrow">PERSONALIZATION PLAN</p>
+                <h3 id="pageOpportunityTitle">Recommended opportunities</h3>
+              </div>
+              <span id="pageOpportunityCount" class="page-opportunity-count"></span>
+            </div>
+            <p class="page-opportunity-note">Open an idea to see why it fits this page and what it may require.</p>
+            <div class="page-opportunity-toolbar">
+              <div class="page-opportunity-controls" aria-label="Suggestion controls">
+                <button id="expandPageIdeasBtn" class="page-opportunity-control" type="button" aria-controls="pageOpportunityList">Expand all</button>
+                <button id="collapsePageIdeasBtn" class="page-opportunity-control" type="button" aria-controls="pageOpportunityList">Collapse all</button>
+              </div>
+            </div>
+            <div id="pageOpportunityList" class="page-opportunity-list"></div>
+            <div class="page-opportunity-footer">
+              <a class="page-opportunity-link" href="#resultsArea">View matched use cases <span aria-hidden="true">→</span></a>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="industry-discovery" id="industryDiscovery" aria-labelledby="industryTitle" hidden>
       <div class="section-heading">
         <div>
           <p class="section-kicker">FIND YOUR STARTING POINT</p>
-          <h2 id="industryTitle">Explore by industry</h2>
+          <h2 id="industryTitle">Choose an industry</h2>
         </div>
         <p>Choose an industry to see relevant use cases, with the filter already applied.</p>
       </div>
@@ -84,36 +170,9 @@
       </div>
     </section>
 
-    <section class="library-guide" aria-labelledby="guideTitle">
-      <div class="section-heading">
-        <div>
-          <p class="section-kicker">A CLEAR VIEW OF THE IDEA</p>
-          <h2 id="guideTitle">What you’ll find in the library</h2>
-        </div>
-        <p>Each use case is organized to help you understand the customer moment and how an idea could work in practice.</p>
-      </div>
-      <div class="guide-grid">
-        <article class="guide-card">
-          <span class="guide-number">01</span>
-          <h3>The customer moment</h3>
-          <p>See the customer need or behavior that makes a more relevant experience possible.</p>
-        </article>
-        <article class="guide-card">
-          <span class="guide-number">02</span>
-          <h3>Data and channels</h3>
-          <p>Understand the signals, customer journey, and web, app, or email touchpoints involved.</p>
-        </article>
-        <article class="guide-card">
-          <span class="guide-number">03</span>
-          <h3>Outcomes to measure</h3>
-          <p>Explore the primary measure and practical considerations for adapting the idea.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="intake-panel" id="intakePanel" aria-labelledby="intakeTitle">
-      <h2 id="intakeTitle">Or start with a challenge</h2>
-      <p class="intake-intro">Choose a starting point, or combine a business problem, industry, and journey stage for a focused shortlist.</p>
+    <section class="intake-panel" id="intakePanel" aria-labelledby="intakeTitle" hidden>
+      <h2 id="intakeTitle">Start with a challenge</h2>
+      <p class="intake-intro">Choose a popular goal or combine a business problem, industry, and journey stage for a focused shortlist.</p>
       <div class="mission-shortcuts" aria-label="Popular starting points">
         <button type="button" class="mission-card" data-mission="quickWin">
           <strong>Find a quick win</strong>
@@ -151,7 +210,7 @@
           </label>
         </div>
         <div class="intake-actions">
-          <button type="submit" class="intake-submit">Build my shortlist</button>
+          <button type="submit" id="intakeSubmitBtn" class="intake-submit">Build my shortlist</button>
           <button type="button" id="browseAllBtn" class="intake-browse">Explore everything</button>
         </div>
       </form>
@@ -218,6 +277,33 @@
       </section>
 
       <p id="emptyState" class="empty-state" hidden>No use cases match your search or filters yet. Try clearing a filter, or this might be a good gap to add to the library.</p>
+    </section>
+
+    <section class="library-guide" id="libraryGuide" aria-labelledby="guideTitle" hidden>
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">A CLEAR VIEW OF THE IDEA</p>
+          <h2 id="guideTitle">What you’ll find in the library</h2>
+        </div>
+        <p>Each use case is organized to help you understand the customer moment and how an idea could work in practice.</p>
+      </div>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <span class="guide-number">01</span>
+          <h3>The customer moment</h3>
+          <p>See the customer need or behavior that makes a more relevant experience possible.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-number">02</span>
+          <h3>Data and channels</h3>
+          <p>Understand the signals, customer journey, and web, app, or email touchpoints involved.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-number">03</span>
+          <h3>Outcomes to measure</h3>
+          <p>Explore the primary measure and practical considerations for adapting the idea.</p>
+        </article>
+      </div>
     </section>
 
   </main>
