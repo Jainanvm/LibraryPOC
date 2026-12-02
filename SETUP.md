@@ -36,7 +36,7 @@ where the source lives; hosting happens in step 2.
 ### Path A — Netlify (recommended for AI features)
 
 AI-powered problem matching and page analysis need a server-side function
-(so your Generative Engine API key never ends up in the browser). GitHub Pages can't
+(so your Anthropic API key never ends up in the browser). GitHub Pages can't
 run server code, so if you want those features, host on Netlify instead — it
 serves the static site **and** the function together, still deploys straight
 from your GitHub repo, and is still free at this scale.
@@ -74,7 +74,7 @@ the function and has the API key configured.
 Vercel and Cloudflare Pages both work, but the function in this repo is
 written specifically for Netlify's function format. Porting it to Vercel
 or Cloudflare Pages Functions is a small, mechanical change (same fetch
-call to the Generative Engine API, different request/response wrapper) if you'd
+call to the Anthropic API, different request/response wrapper) if you'd
 rather standardize on one of those instead.
 
 ### Optional: custom domain
@@ -91,36 +91,31 @@ This powers both the optional **Match my situation** action beside the
 library search and the URL-to-opportunity scan. Problem matching ranks
 library cases from a written challenge. URL analysis sends the extracted
 public page title, description, headings, calls to action, and text to
-Capgemini Generative Engine to rank library cases and suggest a few
-page-personalization changes. Avoid scanning pages containing confidential information. The
+Anthropic to rank library cases and suggest a few page-personalization
+changes. Avoid scanning pages containing confidential information. The
 page content is not saved by this app.
 
 ### How it works
 
 `netlify/functions/diagnose.js` is a small serverless function. It sends
 the problem text or page snapshot and a structured use-case catalog to
-Capgemini Generative Engine through its OpenAI-compatible Chat Completions
-API. A tool call returns structured JSON: ranked use-case ids
-with rationales, and for page analysis a few actionable personalization
-ideas grounded in the page snapshot and catalog. Page analysis uses web
-cases and includes their tactics, customer moments, data needs, tools, and
-KPIs to make the recommendations more concrete.
+Anthropic through its Messages API. A tool call returns structured JSON:
+ranked use-case ids with rationales, and for page analysis a few actionable
+personalization ideas grounded in the page snapshot and catalog. Page
+analysis uses web cases and includes their tactics, customer moments, data
+needs, tools, and KPIs to make the recommendations more concrete.
 
 Your API key lives only in the server-side runtime environment (Netlify's
 environment variables in production), never in the browser or the repo.
 
 ### Setup steps
 
-1. Request a `GENERATIVE_ENGINE_API_KEY` and the exact model or deployment
-   id enabled for your account from your Generative Engine administrator or
-   platform team.
-2. Check with that team for your account's usage limits and pricing. The
-   integration uses the OpenAI-compatible endpoint and sends the key as a
-   Bearer token.
+1. Get an Anthropic API key and a model available to your Anthropic account.
+2. Check your account's usage limits and pricing.
 3. In Netlify: **Site configuration → Environment variables → Add a
    variable**, and add both:
-   - `GENERATIVE_ENGINE_API_KEY` — the key from step 1
-   - `GENERATIVE_ENGINE_MODEL` — the model/deployment id from step 1
+   - `ANTHROPIC_API_KEY` — the key from step 1
+   - `ANTHROPIC_MODEL` — the model name from step 1
 4. Redeploy (Netlify → **Deploys → Trigger deploy**), so the function
    picks up the new environment variables.
 5. Test it: open the live site, try **Match my situation**, and scan a
@@ -132,10 +127,10 @@ message (visible in the UI) rather than failing silently.
 ### Testing locally before you deploy
 
 ```bash
-read -rsp "Generative Engine API key: " GENERATIVE_ENGINE_API_KEY
+read -rsp "Anthropic API key: " ANTHROPIC_API_KEY
 printf '\n'
-export GENERATIVE_ENGINE_API_KEY
-export GENERATIVE_ENGINE_MODEL="your-enabled-model-or-deployment-id"
+export ANTHROPIC_API_KEY
+export ANTHROPIC_MODEL="your-enabled-model"
 npx --yes netlify-cli dev                  # serves the site + function locally, e.g. http://localhost:8888
 ```
 
@@ -170,9 +165,9 @@ site's current capabilities, audience, or available customer data.
 This feature requires Netlify (or another host configured to run the
 Netlify-compatible function in `netlify/functions/scan-page.js`). URL
 scanning and AI recommendations both require the Netlify functions and the
-`GENERATIVE_ENGINE_API_KEY` and `GENERATIVE_ENGINE_MODEL` variables from
-section 3. The feature is unavailable on GitHub Pages unless the functions
-are separately hosted and the browser endpoints are updated.
+`ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` variables from section 3. The
+feature is unavailable on GitHub Pages unless the functions are separately
+hosted and the browser endpoints are updated.
 
 For safety, the scanner accepts HTTPS URLs on the standard port, resolves
 and pins a public IPv4 address, rejects private/reserved destinations, and
@@ -540,7 +535,7 @@ without losing earlier draft bundles.
 | Netlify hosting + functions | Free tier: 100GB bandwidth/month, 125k function requests/month — far beyond what a use-case library needs |
 | Custom domain | Free to configure (you only pay if you buy a new domain) |
 | Keyword search + filters | Free (runs entirely in the visitor's browser) |
-| **AI problem matching and webpage analysis** | **Usage-based**, subject to your Generative Engine account's limits and pricing. Each request sends a catalog and either the problem text or extracted page snapshot, then receives structured matches and (for page scans) suggested changes. Costs vary by model, page length, and query volume. |
+| **AI problem matching and webpage analysis** | **Usage-based**, subject to your Anthropic account's limits and pricing. Each request sends a catalog and either the problem text or extracted page snapshot, then receives structured matches and (for page scans) suggested changes. Costs vary by model, page length, and query volume. |
 | **Research crawler** | **Usage-based**, subject to your Brave Search and selected generation provider's account plan. Each usable result up to `--limit` may trigger a draft-generation request. Costs depend on provider pricing and how many results you process. |
 
 **Total recurring cost: €0 for the core library. AI matching and the crawler are optional, usage-based features billed by their respective providers.**
