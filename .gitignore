@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .vscode/
 data/use-case-crawl-drafts.json
+
+# Local Netlify folder
+.netlify

@@ -17,6 +17,7 @@
     detailId: null,
     browsingStarted: false,
     editingBrief: false,
+    entryMethod: "webpage",
     query: "",
     filters: {
       industries: new Set(),
@@ -31,8 +32,11 @@
     ai: {
       active: false,
       problem: "",
+      source: "ai",
       matches: [], // [{ id, rationale }]
+      personalizationIdeas: [],
     },
+    pageScan: null,
   };
 
   const JOURNEY_STAGES = [
@@ -48,8 +52,25 @@
   const els = {
     grid: document.getElementById("cardGrid"),
     resultsArea: document.getElementById("resultsArea"),
+    entryMethodCards: document.querySelectorAll(".entry-method-card"),
+    urlScanPanel: document.getElementById("urlScanPanel"),
     intakePanel: document.getElementById("intakePanel"),
+    industryDiscovery: document.getElementById("industryDiscovery"),
+    libraryGuide: document.getElementById("libraryGuide"),
+    urlScanForm: document.getElementById("urlScanForm"),
+    pageUrlInput: document.getElementById("pageUrlInput"),
+    pageScanBtn: document.getElementById("pageScanBtn"),
+    pageScanStatus: document.getElementById("pageScanStatus"),
+    pageScanResults: document.getElementById("pageScanResults"),
+    pageScanTitle: document.getElementById("pageScanTitle"),
+    pageScanDescription: document.getElementById("pageScanDescription"),
+    pageOpportunityPanel: document.getElementById("pageOpportunityPanel"),
+    pageOpportunityList: document.getElementById("pageOpportunityList"),
+    pageOpportunityCount: document.getElementById("pageOpportunityCount"),
+    expandPageIdeasBtn: document.getElementById("expandPageIdeasBtn"),
+    collapsePageIdeasBtn: document.getElementById("collapsePageIdeasBtn"),
     intakeForm: document.getElementById("intakeForm"),
+    intakeSubmitBtn: document.getElementById("intakeSubmitBtn"),
     intakeProblem: document.getElementById("intakeProblem"),
     intakeIndustry: document.getElementById("intakeIndustry"),
     intakeFunnelStage: document.getElementById("intakeFunnelStage"),
@@ -128,6 +149,7 @@
       const restored = restoreFromURL();
       if (restored.browse) {
         // A shared or bookmarked link: rebuild the same shortlist, then jump to it.
+        state.entryMethod = restored.entryMethod;
         els.intakeProblem.value = state.filters.businessProblems.values().next().value || "";
         els.intakeIndustry.value = state.filters.industries.values().next().value || "";
         els.intakeFunnelStage.value = state.filters.funnelStage.values().next().value || "";
@@ -551,8 +573,15 @@
   function render() {
     renderTray();
     scheduleURLSync();
-    els.intakePanel.hidden = state.browsingStarted && !state.editingBrief;
+    els.entryMethodCards.forEach((card) => {
+      card.setAttribute("aria-pressed", String(card.dataset.entryMethod === state.entryMethod));
+    });
+    els.urlScanPanel.hidden = state.entryMethod !== "webpage";
+    els.intakePanel.hidden = state.entryMethod !== "challenge" || (state.browsingStarted && !state.editingBrief);
+    els.industryDiscovery.hidden = state.entryMethod !== "industry";
+    els.libraryGuide.hidden = !state.browsingStarted;
     els.briefBar.hidden = !state.browsingStarted || state.editingBrief;
+    els.editBriefBtn.hidden = state.entryMethod === "webpage";
     els.searchPanel.hidden = !state.browsingStarted;
     els.resultsArea.hidden = !state.browsingStarted;
     if (state.browsingStarted) {
@@ -565,6 +594,7 @@
       renderAIResults();
       return;
     }
+    els.emptyState.textContent = "No use cases match your search or filters yet. Try clearing a filter, or this might be a good gap to add to the library.";
     if (!state.browsingStarted) return;
     els.aiResultsBanner.hidden = true;
 
@@ -574,6 +604,48 @@
     els.emptyState.hidden = results.length !== 0;
     renderReadinessHint();
   }
+
+  function setEntryMethodsDisabled(disabled) {
+    els.entryMethodCards.forEach((card) => {
+      card.disabled = disabled;
+    });
+  }
+
+  function selectEntryMethod(method) {
+    if (method === state.entryMethod) return;
+
+    state.entryMethod = method;
+    Object.values(state.filters).forEach((filter) => {
+      if (filter instanceof Set) filter.clear();
+    });
+    state.filters.quickWin = false;
+    state.browsingStarted = false;
+    state.editingBrief = false;
+    state.query = "";
+    state.ai.active = false;
+    state.ai.problem = "";
+    state.ai.source = "ai";
+    state.ai.matches = [];
+    state.ai.personalizationIdeas = [];
+    state.pageScan = null;
+    els.keywordSearchInput.value = "";
+    els.aiProblemInput.value = "";
+    els.clearKeywordSearch.classList.remove("visible");
+    els.intakeProblem.value = "";
+    els.intakeIndustry.value = "";
+    els.intakeFunnelStage.value = "";
+    els.pageScanResults.hidden = true;
+    els.pageOpportunityPanel.hidden = true;
+    if (els.refinePanel) els.refinePanel.open = false;
+    renderPageOpportunities([]);
+    setPageScanStatus("", false);
+    setAIStatus("", false);
+    render();
+  }
+
+  els.entryMethodCards.forEach((card) => {
+    card.addEventListener("click", () => selectEntryMethod(card.dataset.entryMethod));
+  });
 
   // Card clicks are delegated once, so cards can be re-rendered freely and the
   // save button never also opens the detail panel.
@@ -811,6 +883,7 @@
     if (state.ai.active) {
       state.ai.active = false;
       state.ai.matches = [];
+      state.ai.personalizationIdeas = [];
     }
     setAIStatus("", false);
     clearTimeout(debounceTimer);
@@ -822,7 +895,10 @@
     state.query = "";
     state.ai.active = false;
     state.ai.matches = [];
+    state.ai.personalizationIdeas = [];
     state.ai.problem = "";
+    state.ai.source = "ai";
+    renderPageOpportunities([]);
     els.clearKeywordSearch.classList.remove("visible");
     setAIStatus("", false);
     render();
@@ -833,13 +909,10 @@
   const repoLink = document.getElementById("repoLink");
   if (window.REPO_URL) repoLink.href = window.REPO_URL;
 
-  // ---------- AI-powered "describe your problem" search ----------
-  // Calls a Netlify serverless function (netlify/functions/diagnose.js) that
-  // asks an LLM to match the freeform problem text against the whole
-  // library. This is the one feature that needs the site deployed with the
-  // function configured — see SETUP.md. On any failure (function not
-  // deployed yet, no API key configured, network error) this fails
-  // gracefully with a message rather than breaking the page.
+  // ---------- AI-powered problem and page matching ----------
+  // Calls netlify/functions/diagnose.js to match either a written problem or
+  // scanned public-page context against the catalog. Page text is sent to the
+  // configured AI provider; see SETUP.md. Failures are shown inline.
 
   function renderAIResults() {
     els.aiResultsBanner.hidden = false;
@@ -847,9 +920,13 @@
       const useCase = state.all.find((item) => item.id === match.id);
       return useCase && passesFilters(useCase);
     });
-    els.aiResultsText.textContent = matches.length
-      ? `AI matched these ideas to “${state.ai.problem}”.`
-      : `No strong matches found for: "${state.ai.problem}"`;
+    els.aiResultsText.textContent = state.ai.source === "page"
+      ? matches.length
+        ? `Library ideas matched to your ${(state.pageScan && state.pageScan.pageTypeLabel || "page").toLowerCase()} assessment.`
+        : "No close library matches were found from this page’s content. Try another page or explore the full library."
+      : matches.length
+        ? `AI matched these ideas to “${state.ai.problem}”.`
+        : `No strong matches found for: "${state.ai.problem}"`;
 
     const cards = matches
       .map((m) => {
@@ -860,6 +937,9 @@
 
     els.grid.innerHTML = cards;
     els.emptyState.hidden = matches.length !== 0;
+    if (!matches.length && state.ai.source === "page") {
+      els.emptyState.textContent = "Try another public page or browse the full library for more ideas.";
+    }
     els.resultCount.textContent = `${matches.length} match${matches.length === 1 ? "" : "es"}`;
     els.readinessHint.hidden = true;
   }
@@ -880,9 +960,12 @@
     els.aiSubmitBtn.disabled = true;
     els.aiSubmitBtn.textContent = "Finding AI matches…";
     els.aiProblemInput.disabled = true;
+    setEntryMethodsDisabled(true);
     setAIStatus("Matching your situation against the library…", false);
     state.ai.active = false;
     state.ai.matches = [];
+    state.ai.personalizationIdeas = [];
+    renderPageOpportunities([]);
     render();
 
     try {
@@ -900,7 +983,9 @@
       const data = await res.json();
       state.ai.active = true;
       state.ai.problem = problem;
+      state.ai.source = "ai";
       state.ai.matches = Array.isArray(data.matches) ? data.matches : [];
+      state.ai.personalizationIdeas = [];
       setAIStatus("", false);
       render();
     } catch (err) {
@@ -917,6 +1002,7 @@
       els.aiSubmitBtn.disabled = false;
       els.aiSubmitBtn.textContent = "Use AI to find matches";
       els.aiProblemInput.disabled = false;
+      setEntryMethodsDisabled(false);
     }
   }
 
@@ -924,6 +1010,7 @@
     if (!state.ai.active) return;
     state.ai.active = false;
     state.ai.matches = [];
+    state.ai.personalizationIdeas = [];
     state.ai.problem = "";
     render();
   });
@@ -932,9 +1019,221 @@
     state.ai.active = false;
     state.ai.matches = [];
     state.ai.problem = "";
+    state.ai.source = "ai";
+    state.ai.personalizationIdeas = [];
+    renderPageOpportunities([]);
     setAIStatus("", false);
     render();
   }
+
+  const PAGE_TYPE_LABELS = {
+    homepage: "Homepage",
+    product: "Product detail",
+    category: "Category / search",
+    cart: "Cart / checkout",
+    content: "Article / content",
+    landing: "Landing page / other",
+  };
+
+  function inferPageType(url) {
+    const path = new URL(url).pathname.toLowerCase();
+    if (/^\/(?:[a-z]{2}(?:-[a-z]{2})?)?\/?$/.test(path)) return "homepage";
+    if (/\/(product|products|item|items|p|dp)\//.test(path)) return "product";
+    if (/\/(category|categories|collection|collections|search|shop)(\/|$)/.test(path)) return "category";
+    if (/\/(cart|checkout|basket)(\/|$)/.test(path)) return "cart";
+    if (/\/(blog|article|articles|guide|stories|news)(\/|$)/.test(path)) return "content";
+    return "landing";
+  }
+
+  function setPageScanStatus(message, isError) {
+    els.pageScanStatus.hidden = !message;
+    els.pageScanStatus.textContent = message || "";
+    els.pageScanStatus.classList.toggle("error", !!isError);
+  }
+
+  function renderPageOpportunities(ideas) {
+    els.pageOpportunityList.replaceChildren();
+    els.pageOpportunityCount.textContent = `${ideas.length} ${ideas.length === 1 ? "idea" : "ideas"}`;
+    ideas.forEach((idea, index) => {
+      const card = document.createElement("details");
+      card.className = "page-opportunity-card";
+
+      const summary = document.createElement("summary");
+      const number = document.createElement("span");
+      number.className = "page-opportunity-number";
+      number.textContent = String(index + 1).padStart(2, "0");
+
+      const summaryText = document.createElement("span");
+      summaryText.className = "page-opportunity-summary";
+      const title = document.createElement("strong");
+      title.textContent = idea.title;
+      const change = document.createElement("span");
+      change.textContent = idea.change;
+      summaryText.append(title, change);
+      summary.append(number, summaryText);
+
+      const detail = document.createElement("div");
+      detail.className = "page-opportunity-detail";
+      [
+        ["Why it fits this page", idea.rationale],
+        ["What it may require", idea.requirements],
+      ].filter(([, text]) => text).forEach(([label, text]) => {
+        const section = document.createElement("div");
+        section.className = "page-opportunity-detail-section";
+        const heading = document.createElement("h4");
+        heading.textContent = label;
+        const paragraph = document.createElement("p");
+        paragraph.textContent = text;
+        section.append(heading, paragraph);
+        detail.appendChild(section);
+      });
+
+      card.appendChild(summary);
+      if (detail.childElementCount) card.appendChild(detail);
+      els.pageOpportunityList.appendChild(card);
+    });
+    els.pageOpportunityPanel.hidden = ideas.length === 0;
+  }
+
+  els.expandPageIdeasBtn.addEventListener("click", () => {
+    els.pageOpportunityList.querySelectorAll("details").forEach((card) => {
+      card.open = true;
+    });
+  });
+  els.collapsePageIdeasBtn.addEventListener("click", () => {
+    els.pageOpportunityList.querySelectorAll("details").forEach((card) => {
+      card.open = false;
+    });
+  });
+
+  async function submitPageScan(event) {
+    event.preventDefault();
+    const pageUrl = els.pageUrlInput.value.trim();
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(pageUrl);
+    } catch (error) {
+      setPageScanStatus("Enter a valid public HTTPS webpage URL.", true);
+      return;
+    }
+    if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+      setPageScanStatus("For safety, enter a public HTTPS URL without sign-in details.", true);
+      return;
+    }
+
+    els.pageScanBtn.disabled = true;
+    els.pageScanBtn.textContent = "Checking page…";
+    setEntryMethodsDisabled(true);
+    setPageScanStatus("Reading public page content…", false);
+    els.pageScanResults.hidden = true;
+    els.pageOpportunityPanel.hidden = true;
+    state.pageScan = null;
+    if (state.ai.active) clearAIResults();
+
+    try {
+      const response = await fetch("/.netlify/functions/scan-page", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: parsedUrl.href }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+
+      const pageType = inferPageType(data.url || parsedUrl.href);
+      state.pageScan = { ...data, pageType, pageTypeLabel: PAGE_TYPE_LABELS[pageType] };
+      els.pageScanTitle.textContent = data.title || parsedUrl.hostname;
+      els.pageScanDescription.textContent = data.description || "No page description was found.";
+      els.pageScanResults.hidden = false;
+      setPageScanStatus("Using AI to match library cases and suggest page changes…", false);
+
+      const analysisResponse = await fetch("/.netlify/functions/diagnose", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pageContext: {
+            pageType: state.pageScan.pageTypeLabel,
+            title: state.pageScan.title || "",
+            description: state.pageScan.description || "",
+            headings: state.pageScan.headings || [],
+            callsToAction: state.pageScan.callsToAction || [],
+            text: (state.pageScan.text || "").slice(0, 4000),
+          },
+        }),
+      });
+      const analysis = await analysisResponse.json().catch(() => ({}));
+      if (!analysisResponse.ok) {
+        throw new Error(analysis.error || `AI matching failed (${analysisResponse.status})`);
+      }
+      if (!Array.isArray(analysis.matches) || !Array.isArray(analysis.personalizationIdeas)) {
+        throw new Error("The AI returned an unexpected response. Please try again.");
+      }
+
+      const matches = analysis.matches
+        .filter((match) => match && typeof match.id === "string" && typeof match.rationale === "string")
+        .filter((match) => state.all.some((useCase) => useCase.id === match.id))
+        .slice(0, 5);
+      const ideas = analysis.personalizationIdeas
+        .map((idea, index) => {
+          if (typeof idea === "string" && idea.trim()) {
+            return {
+              title: `Personalization idea ${index + 1}`,
+              change: idea.trim(),
+              rationale: "",
+              requirements: "",
+            };
+          }
+          if (!idea || typeof idea !== "object" || Array.isArray(idea)) return null;
+          const fields = ["title", "change", "rationale", "requirements"];
+          if (fields.some((field) => typeof idea[field] !== "string" || !idea[field].trim())) return null;
+          return Object.fromEntries(fields.map((field) => [field, idea[field].trim()]));
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+      if (!ideas.length) throw new Error("The AI did not return any usable personalization suggestions.");
+      renderPageOpportunities(ideas);
+      setPageScanStatus("", false);
+      showPageMatches(matches, ideas);
+    } catch (error) {
+      setPageScanStatus(
+        `Could not analyze this page (${error.message}). Check the scan and AI function configuration, then try again.`,
+        true
+      );
+    } finally {
+      els.pageScanBtn.disabled = false;
+      els.pageScanBtn.textContent = "Check this page";
+      setEntryMethodsDisabled(false);
+    }
+  }
+
+  function showPageMatches(matches, ideas) {
+    Object.values(state.filters).forEach((filter) => {
+      if (filter instanceof Set) filter.clear();
+    });
+    state.filters.quickWin = false;
+    state.filters.channels.add("web");
+    state.query = "";
+    els.keywordSearchInput.value = "";
+    els.clearKeywordSearch.classList.remove("visible");
+    state.ai.active = true;
+    state.ai.source = "page";
+    state.ai.problem = "";
+    state.ai.matches = matches;
+    state.ai.personalizationIdeas = ideas;
+    state.entryMethod = "webpage";
+    state.browsingStarted = true;
+    state.editingBrief = false;
+    setAIStatus("", false);
+    render();
+  }
+
+  els.urlScanForm.addEventListener("submit", submitPageScan);
+  els.pageUrlInput.addEventListener("input", () => {
+    state.pageScan = null;
+    els.pageScanResults.hidden = true;
+    els.pageOpportunityPanel.hidden = true;
+    setPageScanStatus("", false);
+    if (state.ai.active && state.ai.source === "page") clearAIResults();
+  });
 
   function populateSelect(select, entries) {
     entries.forEach((entry) => {
@@ -987,7 +1286,7 @@
       const count = counts.get(industry.id);
       const icon = INDUSTRY_ICONS[industry.id] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/>';
       return `
-        <a class="industry-card" href="?industry=${encodeURIComponent(industry.id)}#resultsArea"
+        <a class="industry-card" href="?industry=${encodeURIComponent(industry.id)}&amp;start=industry#resultsArea"
           aria-label="Explore ${escapeHTML(industry.label)}: ${count} use case${count === 1 ? "" : "s"}">
           <span class="industry-art" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
@@ -1031,10 +1330,14 @@
     els.clearKeywordSearch.classList.remove("visible");
     state.ai.active = false;
     state.ai.matches = [];
+    state.ai.personalizationIdeas = [];
     state.ai.problem = "";
+    state.ai.source = "ai";
+    renderPageOpportunities([]);
     setAIStatus("", false);
     state.browsingStarted = true;
     state.editingBrief = false;
+    state.entryMethod = "challenge";
     syncFilterChips();
     render();
     scrollToSection(els.resultsArea);
@@ -1077,6 +1380,7 @@
     els.intakeProblem.value = state.filters.businessProblems.values().next().value || "";
     els.intakeIndustry.value = state.filters.industries.values().next().value || "";
     els.intakeFunnelStage.value = state.filters.funnelStage.values().next().value || "";
+    state.entryMethod = "challenge";
     state.editingBrief = true;
     if (els.refinePanel) els.refinePanel.open = false;
     render();
@@ -1124,7 +1428,7 @@
     if (state.filters.quickWin) parts.push("Quick wins");
     els.briefSummary.textContent = parts.length ? parts.join(" · ") : "Exploring the whole library";
     els.editBriefBtn.textContent = state.editingBrief ? "Update shortlist" : "Edit brief";
-    document.querySelector(".intake-submit").textContent = state.editingBrief ? "Update shortlist" : "Build my shortlist";
+    els.intakeSubmitBtn.textContent = state.editingBrief ? "Update shortlist" : "Build my shortlist";
   }
 
   function getActiveFilters() {
@@ -1532,6 +1836,7 @@
       }
       if (state.browsingStarted && !hasFilter) params.set("view", "all");
       if (state.saved.length) params.set("saved", state.saved.join(","));
+      if (state.browsingStarted) params.set("start", state.entryMethod);
     }
     if (opts.caseId) params.set("case", opts.caseId);
     const base = window.location.href.split(/[?#]/)[0];
@@ -1577,8 +1882,18 @@
     state.saved = Array.from(new Set(fromURL.length ? fromURL : loadSavedFromStorage()));
 
     if (browse) state.browsingStarted = true;
+    const requestedEntryMethod = params.get("start");
+    let entryMethod = "challenge";
+    if (state.filters.industries.size && !state.filters.businessProblems.size) {
+      entryMethod = "industry";
+    } else if (state.filters.channels.has("web") && !state.filters.industries.size && !state.filters.businessProblems.size) {
+      entryMethod = "webpage";
+    }
+    if (["webpage", "challenge", "industry"].includes(requestedEntryMethod)) {
+      entryMethod = requestedEntryMethod;
+    }
     const caseId = params.get("case");
-    return { browse, caseId: caseId && findCase(caseId) ? caseId : null };
+    return { browse, caseId: caseId && findCase(caseId) ? caseId : null, entryMethod };
   }
 
   let urlTimer = null;

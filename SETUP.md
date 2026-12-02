@@ -1,9 +1,8 @@
-# Setup guide: repo, free hosting, the AI search function, and maintaining the library at scale
+# Setup guide: repo, hosting, AI features, and maintaining the library at scale
 
-The site itself is a **static site** — HTML/CSS/JS, no database. The one
-exception is the "describe your problem" search box, which calls a small
-serverless function that in turn calls an LLM. That's the only piece of
-this project with any recurring cost, and it's small — see the cost
+The site itself is a **static site** — HTML/CSS/JS, no database. AI-powered
+problem matching and webpage analysis call a small serverless function that
+in turn calls an LLM. Those features have usage-based costs; see the cost
 summary at the bottom. Everything else stays at €0.
 
 Everything below assumes basic git/GitHub familiarity, but no deeper
@@ -34,13 +33,13 @@ where the source lives; hosting happens in step 2.
 
 ## 2. Hosting: two supported paths
 
-### Path A — Netlify (recommended: this is what you need for AI search)
+### Path A — Netlify (recommended for AI features)
 
-The AI-powered problem search needs somewhere to run a small server-side
-function (so your Anthropic API key never ends up in the browser). GitHub
-Pages can't run server code, so if you want that feature, host on Netlify
-instead — it serves the static site **and** the function together, still
-deploys straight from your GitHub repo, and is still free at this scale.
+AI-powered problem matching and page analysis need a server-side function
+(so your Generative Engine API key never ends up in the browser). GitHub Pages can't
+run server code, so if you want those features, host on Netlify instead — it
+serves the static site **and** the function together, still deploys straight
+from your GitHub repo, and is still free at this scale.
 
 1. Go to [app.netlify.com](https://app.netlify.com) and sign up (free —
    GitHub login works).
@@ -55,9 +54,9 @@ deploys straight from your GitHub repo, and is still free at this scale.
 This also gives you free deploy previews for every pull request — handy
 for reviewing a batch of new use cases before they go live.
 
-### Path B — GitHub Pages (simpler, but no AI search)
+### Path B — GitHub Pages (simpler, but no AI features)
 
-If you don't want the AI search feature (the free keyword search and all
+If you don't want the AI features (the free keyword search and all
 the filters still work great without it), GitHub Pages is the simplest
 option and needs no third-party sign-up:
 
@@ -67,7 +66,7 @@ option and needs no third-party sign-up:
 4. Wait ~1 minute for the live URL to appear at the top of that page.
 
 You can switch from Path B to Path A later at any time without changing
-any code — the AI matching action simply fails gracefully (with a message
+any code — the AI matching and URL analysis features simply fail gracefully (with a message
 pointing back to this doc) until it's deployed on a platform that runs
 the function and has the API key configured.
 
@@ -75,7 +74,7 @@ the function and has the API key configured.
 Vercel and Cloudflare Pages both work, but the function in this repo is
 written specifically for Netlify's function format. Porting it to Vercel
 or Cloudflare Pages Functions is a small, mechanical change (same fetch
-call to the Anthropic API, different request/response wrapper) if you'd
+call to the Generative Engine API, different request/response wrapper) if you'd
 rather standardize on one of those instead.
 
 ### Optional: custom domain
@@ -86,51 +85,46 @@ already own the domain.
 
 ---
 
-## 3. AI-powered problem search — setup
+## 3. AI-powered matching — setup
 
-This powers the optional **Match my situation** action beside the library
-search. A consultant or client can type something like *"low open rate on
-our lifecycle emails"* and request ranked, relevant use cases with a
-one-line rationale. Ordinary keyword search and filters continue to work
-without the AI function.
+This powers both the optional **Match my situation** action beside the
+library search and the URL-to-opportunity scan. Problem matching ranks
+library cases from a written challenge. URL analysis sends the extracted
+public page title, description, headings, calls to action, and text to
+Capgemini Generative Engine to rank library cases and suggest a few
+page-personalization changes. Avoid scanning pages containing confidential information. The
+page content is not saved by this app.
 
 ### How it works
 
-`netlify/functions/diagnose.js` is a small serverless function. The
-browser sends it the freeform problem text; the function sends Claude the
-full use-case catalog (id, title, one-liner, tags, the business problems
-each case already addresses, and the industries it's relevant for) plus
-that text, and asks it — via a forced tool call, so the response is
-always structured JSON, not prose to parse — to return the 3-5 most
-relevant use case ids with a short rationale each. The front-end then
-renders those cards. If the visitor selected one or more industry chips,
-the function narrows the catalog to use cases tagged for those industries
-and only recommends from that subset.
+`netlify/functions/diagnose.js` is a small serverless function. It sends
+the problem text or page snapshot and a structured use-case catalog to
+Capgemini Generative Engine through its OpenAI-compatible Chat Completions
+API. A tool call returns structured JSON: ranked use-case ids
+with rationales, and for page analysis a few actionable personalization
+ideas grounded in the page snapshot and catalog. Page analysis uses web
+cases and includes their tactics, customer moments, data needs, tools, and
+KPIs to make the recommendations more concrete.
 
-Your API key lives only on the server side (Netlify's environment
-variables), never in the browser or the repo.
+Your API key lives only in the server-side runtime environment (Netlify's
+environment variables in production), never in the browser or the repo.
 
 ### Setup steps
 
-1. Get an API key from [console.anthropic.com](https://console.anthropic.com)
-   (**Settings → API Keys**). This requires putting a card on file with
-   Anthropic directly — that's where the small usage-based cost applies
-   (see cost summary below), separate from Netlify.
-2. Pick a model. Check
-   [docs.claude.com/en/docs/about-claude/models](https://docs.claude.com/en/docs/about-claude/models)
-   for the current list — model ids change over time, so nothing is
-   hardcoded in this repo. For this use case (matching a short problem
-   description against ~26 short catalog entries), the smallest/fastest
-   Claude model available is more than capable and keeps cost minimal;
-   there's no need for a larger model here.
+1. Request a `GENERATIVE_ENGINE_API_KEY` and the exact model or deployment
+   id enabled for your account from your Generative Engine administrator or
+   platform team.
+2. Check with that team for your account's usage limits and pricing. The
+   integration uses the OpenAI-compatible endpoint and sends the key as a
+   Bearer token.
 3. In Netlify: **Site configuration → Environment variables → Add a
    variable**, and add both:
-   - `ANTHROPIC_API_KEY` — the key from step 1
-   - `ANTHROPIC_MODEL` — the model id from step 2
+   - `GENERATIVE_ENGINE_API_KEY` — the key from step 1
+   - `GENERATIVE_ENGINE_MODEL` — the model/deployment id from step 1
 4. Redeploy (Netlify → **Deploys → Trigger deploy**), so the function
    picks up the new environment variables.
-5. Test it: open the live site, type a problem into the box, and confirm
-   you get ranked matches back.
+5. Test it: open the live site, try **Match my situation**, and scan a
+   public webpage to confirm both features return results.
 
 If either variable is missing, the function returns a clear error
 message (visible in the UI) rather than failing silently.
@@ -138,29 +132,77 @@ message (visible in the UI) rather than failing silently.
 ### Testing locally before you deploy
 
 ```bash
-npm install -g netlify-cli   # once
-netlify login
-netlify link                 # connect this folder to your Netlify site
-netlify env:set ANTHROPIC_API_KEY "sk-ant-..."
-netlify env:set ANTHROPIC_MODEL "<model id>"
-netlify dev                  # serves the site + function locally, e.g. http://localhost:8888
+read -rsp "Generative Engine API key: " GENERATIVE_ENGINE_API_KEY
+printf '\n'
+export GENERATIVE_ENGINE_API_KEY
+export GENERATIVE_ENGINE_MODEL="your-enabled-model-or-deployment-id"
+npx --yes netlify-cli dev                  # serves the site + function locally, e.g. http://localhost:8888
 ```
 
 `netlify dev` runs the exact same function code locally that will run in
-production, so this is a faithful test, not a simulation.
+production, so this is a faithful test, not a simulation. These local
+environment variables do not require Netlify login or site linking. The
+key is read without echoing it or putting it in shell history; set the
+variables again in each new terminal session.
+Using `npx` avoids a system-wide CLI installation that may fail with an
+`EACCES` permissions error. For repeated use, installing Node.js through a
+user-owned version manager also allows a normal global Netlify CLI install.
 
 ### What if I never set this up?
 
-Nothing breaks. The AI box shows a clear inline message ("this feature
-needs the site deployed with an API key configured — see SETUP.md") and
-everything else — keyword search, all the filters, the "Browse by
-business problem" chips — works fully offline with zero configuration.
-The business-problem filter chips already cover a good chunk of what the
-AI box is for, just via clicking instead of typing a sentence.
+The AI matching action and URL-based recommendations show a clear inline
+error if the AI function or API key is unavailable. Static browsing,
+keyword search, filters, and the "Browse by business problem" chips keep
+working without AI configuration. The URL scan can still fetch and display
+page observations, but it won’t return matches or suggested changes.
 
 ---
 
-## 4. How the app works (so maintenance makes sense)
+## 4. URL-to-opportunity scan
+
+The **What could this page personalize?** flow reads a public webpage and
+shows its title, description, headings, and calls to action, then sends the
+page snapshot to the AI matching function. The AI returns relevant web use
+cases with concise rationales and several actionable personalization
+changes. Recommendations are possibilities to explore, not claims about the
+site's current capabilities, audience, or available customer data.
+
+This feature requires Netlify (or another host configured to run the
+Netlify-compatible function in `netlify/functions/scan-page.js`). URL
+scanning and AI recommendations both require the Netlify functions and the
+`GENERATIVE_ENGINE_API_KEY` and `GENERATIVE_ENGINE_MODEL` variables from
+section 3. The feature is unavailable on GitHub Pages unless the functions
+are separately hosted and the browser endpoints are updated.
+
+For safety, the scanner accepts HTTPS URLs on the standard port, resolves
+and pins a public IPv4 address, rejects private/reserved destinations, and
+revalidates every redirect (up to three). It fetches HTML only, caps the
+response at 1 MB, and times out after eight seconds. It does not execute
+JavaScript, use cookies, or sign into websites; pages that require those
+features may not scan successfully. The scan endpoint fetches the submitted
+URL on the visitor’s behalf, so deploy it only on a trusted host and consider
+adding platform-level rate limiting before making it broadly available.
+
+### Local WSL: untrusted or self-signed certificate
+
+The scanner verifies HTTPS certificates by default. If your organization
+inspects HTTPS traffic, Node may not trust the organization’s certificate
+authority even when your browser does. Ask your IT team for the approved
+root CA certificate in PEM format, save it somewhere in your WSL home
+directory, then start Netlify Dev with that CA added:
+
+```bash
+NODE_EXTRA_CA_CERTS="$HOME/certs/organization-root-ca.pem" npx --yes netlify-cli dev
+```
+
+`NODE_EXTRA_CA_CERTS` must point to a trusted CA certificate (not a site
+certificate) and is read when Node starts. Keep certificate verification
+enabled; do not use `NODE_TLS_REJECT_UNAUTHORIZED=0`. If the website itself
+has an invalid certificate chain, the scanner correctly refuses to fetch it.
+
+---
+
+## 5. How the app works (so maintenance makes sense)
 
 - `index.html` loads `assets/js/app.js`, which `fetch()`es
   `data/use-cases.json`, `data/business-problems.json`, and
@@ -171,9 +213,8 @@ AI box is for, just via clicking instead of typing a sentence.
   etc. — extend `SYNONYM_WORDS`/`SYNONYM_PHRASES` at the top of `app.js`
   as you notice more gaps), common filler-word removal, partial term
   matching, relevance ranking, and typo tolerance on longer words.
-- **AI problem search** (optional, see section 3) handles genuinely
-  open-ended situations where semantic matching is more useful than keyword
-  overlap.
+- **AI matching** (optional, see section 3) handles open-ended problems and
+  webpage context where semantic matching and tailored rationales are useful.
 - **Filters** (industry, business problem, channel, funnel stage,
   complexity, CDP maturity needed, quick win) are generated automatically
   from whatever values exist in the data files — you don't need to touch
@@ -182,7 +223,7 @@ AI box is for, just via clicking instead of typing a sentence.
 
 ---
 
-## 5. Adding and tagging use cases at scale
+## 6. Adding and tagging use cases at scale
 
 This is the part designed for "lots of contributors, lots of use cases,
 without it turning into a mess."
@@ -312,7 +353,7 @@ ever going live, with no extra tooling.
 
 ---
 
-## 6. Research crawler — find and draft new use cases
+## 7. Research crawler — find and draft new use cases
 
 The optional crawler searches public web pages for personalization case
 studies, extracts readable page text, and asks the selected generation
@@ -490,7 +531,7 @@ To keep multiple research runs separate, pass a distinct `--output` path
 for each run. You can run the crawler again with a revised search query
 without losing earlier draft bundles.
 
-## 7. Cost summary
+## 8. Cost summary
 
 | Component | Cost |
 |---|---|
@@ -499,7 +540,7 @@ without losing earlier draft bundles.
 | Netlify hosting + functions | Free tier: 100GB bandwidth/month, 125k function requests/month — far beyond what a use-case library needs |
 | Custom domain | Free to configure (you only pay if you buy a new domain) |
 | Keyword search + filters | Free (runs entirely in the visitor's browser) |
-| **AI problem search** | **Usage-based**, billed by Anthropic directly. Each query sends a short catalog (~26 short entries, a few hundred tokens) plus the problem text, and gets back a short structured response — on a small/fast model this is a fraction of a cent per query. Even at a few hundred searches a month, this is a few dollars, not a recurring subscription. |
+| **AI problem matching and webpage analysis** | **Usage-based**, subject to your Generative Engine account's limits and pricing. Each request sends a catalog and either the problem text or extracted page snapshot, then receives structured matches and (for page scans) suggested changes. Costs vary by model, page length, and query volume. |
 | **Research crawler** | **Usage-based**, subject to your Brave Search and selected generation provider's account plan. Each usable result up to `--limit` may trigger a draft-generation request. Costs depend on provider pricing and how many results you process. |
 
-**Total recurring cost: €0 for the core library. AI search and the crawler are optional, usage-based features billed by their respective providers.**
+**Total recurring cost: €0 for the core library. AI matching and the crawler are optional, usage-based features billed by their respective providers.**
