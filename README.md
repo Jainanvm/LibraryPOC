@@ -41,7 +41,7 @@ Several ways to find something relevant:
 **Mostly backend-free.** It's a static site: HTML, CSS, and vanilla
 JavaScript, with all content in editable JSON files. The URL page scan and
 AI matching use Netlify serverless functions. Both AI matching features
-use Capgemini Generative Engine credentials and are subject to your account's
+use Anthropic credentials and are subject to your account's
 usage limits and pricing. See
 **[SETUP.md](SETUP.md)** for hosting and setup details.
 
@@ -92,7 +92,7 @@ npx --yes netlify-cli dev
 
 This downloads the CLI into npm’s user cache instead of installing it
 system-wide, so it avoids needing `sudo` for `/usr/local`. The URL scan and
-AI matching require the Generative Engine environment variables described in
+AI matching require the Anthropic environment variables described in
 **[SETUP.md](SETUP.md)**.
 If the scan reports an untrusted/self-signed certificate and you’re on a
 network that inspects HTTPS traffic, see **[SETUP.md](SETUP.md)** for how to
