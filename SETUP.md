@@ -8,8 +8,8 @@ scanning, and research crawling use external providers and may incur costs.
 
 ### Netlify (AI features)
 
-Netlify serves the site and its serverless functions, keeping the Anthropic
-key out of the browser.
+Netlify serves the site and its serverless functions, keeping the Generative
+Engine key out of the browser.
 
 1. Push the project to a GitHub repository.
 2. In [Netlify](https://app.netlify.com), import the repository.
@@ -33,16 +33,17 @@ adapting for those platforms. Netlify and GitHub Pages support custom domains.
 Problem matching ranks cases for a written challenge. Page scanning fetches
 a public webpage, extracts its title, description, headings, calls to action,
 and text, then returns relevant web cases and possible personalization
-changes. Page content is sent to Anthropic and is not saved by this app.
+changes. Page content is sent to Capgemini Generative Engine and is not saved
+by this app.
 Avoid scanning confidential pages; recommendations are proposals, not claims
 about the page owner's data or capabilities.
 
 ### Configure Netlify
 
-1. Create an Anthropic API key and choose a model enabled for your account.
+1. Create a Capgemini Generative Engine API key and choose an enabled model or deployment.
 2. In Netlify, open **Site configuration → Environment variables** and add:
-   - `ANTHROPIC_API_KEY`
-   - `ANTHROPIC_MODEL`
+   - `GENERATIVE_ENGINE_API_KEY`
+   - `GENERATIVE_ENGINE_MODEL`
 3. Redeploy the site, then test **Match my situation** and a public page scan.
 
 Both features require these variables and the functions in
@@ -57,8 +58,8 @@ Install Node.js, then run Netlify Dev from the repository root. Set the
 variables in the same terminal first:
 
 ```powershell
-$env:ANTHROPIC_API_KEY = "your-api-key"
-$env:ANTHROPIC_MODEL = "your-enabled-model"
+$env:GENERATIVE_ENGINE_API_KEY = "your-generative-engine-api-key"
+$env:GENERATIVE_ENGINE_MODEL = "your-enabled-model-or-deployment-id"
 npx --yes netlify-cli dev
 ```
 
@@ -66,6 +67,18 @@ Open the local URL printed by Netlify Dev (usually
 `http://localhost:8888`). `npx` uses the npm cache without a global install.
 The variables last only for that terminal session. A static server such as
 `python -m http.server` can serve browsing, but not the functions.
+
+For WSL, set the variables in Bash before starting Netlify Dev in that same
+terminal:
+
+```bash
+read -rsp "Generative Engine API key: " GENERATIVE_ENGINE_API_KEY
+printf '\n'
+export GENERATIVE_ENGINE_API_KEY
+read -rp "Generative Engine model or deployment ID: " GENERATIVE_ENGINE_MODEL
+export GENERATIVE_ENGINE_MODEL
+npx --yes netlify-cli dev
+```
 
 ### Page-scanner safeguards
 
@@ -208,6 +221,7 @@ diff and submit it through the usual pull-request process. Use a distinct
 
 The static library, GitHub repository, and browser-based search and filters
 can run at no cost. Hosting and GitHub Actions depend on provider plan
-limits. AI matching/page scanning use Anthropic; crawling uses Brave Search
-and the selected generation provider. These optional features are
-usage-based, so check current provider pricing and account limits.
+limits. AI matching and page scanning use Capgemini Generative Engine;
+crawling uses Brave Search and the selected generation provider. These
+optional features are usage-based, so check current provider pricing and
+account limits.
