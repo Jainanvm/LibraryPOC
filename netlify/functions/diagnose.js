@@ -4,13 +4,13 @@
   POST { problem: "low open rate on our lifecycle emails" }
   ->   { matches: [{ id, rationale }, ...] }
 
-  AI matching calls Anthropic and has usage-based costs
+  AI matching calls Capgemini Generative Engine and has usage-based costs
   (see SETUP.md). Hosting, keyword search, and filters remain free.
 
   Requires two environment variables, set in Netlify's dashboard
   (Site settings -> Environment variables), never committed to the repo:
-    ANTHROPIC_API_KEY  - your Anthropic API key
-    ANTHROPIC_MODEL    - the model enabled for your account
+    GENERATIVE_ENGINE_API_KEY  - your Capgemini Generative Engine API key
+    GENERATIVE_ENGINE_MODEL    - the model or deployment enabled for your account
 */
 
 // IMPORTANT: these must be literal string paths, not built with path.join()/
@@ -28,7 +28,7 @@ const industryData = require("../../data/industries.json");
 const MAX_PROBLEM_LENGTH = 500;
 const MAX_PAGE_CONTEXT_LENGTH = 4000;
 const MAX_REQUEST_LENGTH = 10000;
-const ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1/messages";
+const GENERATIVE_ENGINE_ENDPOINT = "https://openai.generative.engine.capgemini.com/v1/chat/completions";
 const PAGE_TYPES = new Set([
   "Homepage",
   "Product detail",
@@ -137,19 +137,19 @@ async function handleRequest(event) {
     return { statusCode: 405, body: JSON.stringify({ error: "Use POST" }) };
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GENERATIVE_ENGINE_API_KEY) {
     return {
       statusCode: 500,
       body: JSON.stringify({
-        error: "ANTHROPIC_API_KEY is not configured on this deployment. See SETUP.md → 'AI-powered matching'.",
+        error: "GENERATIVE_ENGINE_API_KEY is not configured for this function. See SETUP.md → 'AI matching and page scanning'.",
       }),
     };
   }
-  if (!process.env.ANTHROPIC_MODEL) {
+  if (!process.env.GENERATIVE_ENGINE_MODEL) {
     return {
       statusCode: 500,
       body: JSON.stringify({
-        error: "ANTHROPIC_MODEL is not configured on this deployment. See SETUP.md → 'AI-powered matching'.",
+        error: "GENERATIVE_ENGINE_MODEL is not configured for this function. See SETUP.md → 'AI matching and page scanning'.",
       }),
     };
   }
@@ -282,61 +282,77 @@ async function handleRequest(event) {
   const toolDescription = isPageAnalysis
     ? "Return relevant catalog matches and concise page-specific personalization suggestions."
     : "Return the use cases from the catalog that best address the described business problem, ranked most relevant first.";
+  const messages = [
+    ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+    { role: "user", content: prompt },
+  ];
   const payload = {
-    model: process.env.ANTHROPIC_MODEL,
+    model: process.env.GENERATIVE_ENGINE_MODEL,
     max_tokens: isPageAnalysis ? 1400 : 1024,
-    ...(systemPrompt ? { system: systemPrompt } : {}),
-    messages: [{ role: "user", content: prompt }],
+    messages,
     tools: [
       {
-        name: toolName,
-        description: toolDescription,
-        input_schema: toolParameters,
+        type: "function",
+        function: {
+          name: toolName,
+          description: toolDescription,
+          parameters: toolParameters,
+        },
       },
     ],
-    tool_choice: { type: "tool", name: toolName },
+    tool_choice: { type: "function", function: { name: toolName } },
   };
 
-  let anthropicRes;
+  let generativeEngineRes;
   try {
-    anthropicRes = await fetch(ANTHROPIC_ENDPOINT, {
+    generativeEngineRes = await fetch(GENERATIVE_ENGINE_ENDPOINT, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
+        authorization: `Bearer ${process.env.GENERATIVE_ENGINE_API_KEY}`,
       },
       body: JSON.stringify(payload),
     });
   } catch (err) {
     return {
       statusCode: 502,
-      body: JSON.stringify({ error: "Could not reach the Anthropic API: " + err.message }),
+      body: JSON.stringify({ error: "Could not reach Generative Engine: " + err.message }),
     };
   }
 
-  if (!anthropicRes.ok) {
+  if (!generativeEngineRes.ok) {
     return {
-      statusCode: anthropicRes.status,
+      statusCode: generativeEngineRes.status,
       body: JSON.stringify({
-        error: "Anthropic API error (" + anthropicRes.status + "). Check the API key, model, and account limits.",
+        error: "Generative Engine API error (" + generativeEngineRes.status + "). Check the API key, model, and account limits.",
       }),
     };
   }
 
   let data;
   try {
-    data = await anthropicRes.json();
+    data = await generativeEngineRes.json();
   } catch {
     return { statusCode: 502, body: JSON.stringify({ error: "The model returned an invalid JSON response." }) };
   }
-  const content = data && Array.isArray(data.content) ? data.content : [];
-  const toolUse = content.find((block) => block && block.type === "tool_use" && block.name === toolName);
+  const choice = data && Array.isArray(data.choices) ? data.choices[0] : null;
+  const message = choice && choice.message;
+  const toolCalls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
+  const toolCall = toolCalls.find((call) =>
+    call && call.function && call.function.name === toolName
+  );
 
-  if (!toolUse) {
+  if (!toolCall) {
     return { statusCode: 502, body: JSON.stringify({ error: "Unexpected response shape from the model." }) };
   }
-  const toolInput = toolUse.input;
+  let toolInput = toolCall.function.arguments;
+  if (typeof toolInput === "string") {
+    try {
+      toolInput = JSON.parse(toolInput);
+    } catch {
+      return { statusCode: 502, body: JSON.stringify({ error: "The model returned invalid tool-call JSON." }) };
+    }
+  }
   if (!toolInput || typeof toolInput !== "object" || Array.isArray(toolInput)) {
     return { statusCode: 502, body: JSON.stringify({ error: "Unexpected response shape from the model." }) };
   }
